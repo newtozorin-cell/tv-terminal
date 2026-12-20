@@ -66,6 +66,23 @@
     }
     #ind-menu label { display: flex; align-items: center; gap: 8px; padding: 6px 4px; cursor: pointer; }
     #ind-menu label:hover { background: #f0f3fa; border-radius: 4px; }
+        #tv-context-menu {
+      display: none; position: fixed; z-index: 9999; width: 240px;
+      background: #ffffff; border: 1px solid #e0e3eb; border-radius: 6px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.14); padding: 6px 0; font-size: 13px; color: #131722;
+    }
+    .ctx-item { padding: 7px 14px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+    .ctx-item:hover { background: #f0f3fa; }
+    .ctx-shortcut { font-size: 11px; color: #787b86; }
+    .ctx-sep { height: 1px; background: #e0e3eb; margin: 4px 0; }
+    #search-dropdown {
+      display: none; position: absolute; top: 40px; left: 10px; z-index: 999; width: 320px; max-height: 300px;
+      overflow-y: auto; background: #ffffff; border: 1px solid #e0e3eb; border-radius: 6px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.14); font-size: 12px;
+    }
+    .sd-row { padding: 8px 12px; border-bottom: 1px solid #f0f3fa; cursor: pointer; display: flex; justify-content: space-between; }
+    .sd-row:hover { background: #e3effd; }
+
   </style>
 </head>
 <body>
