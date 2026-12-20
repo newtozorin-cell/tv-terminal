@@ -3,3 +3,4 @@ uvicorn
 yfinance
 pandas
 fyers-apiv3
+curl_cffi
