@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProCharting — TradingView Lightweight Terminal</title>
+  <script src="./lightweight-charts.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #ffffff; color: #131722; font-family: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    #tv-header {
+      height: 42px; background: #ffffff; border-bottom: 1px solid #e0e3eb;
+      display: flex; align-items: center; padding: 0 10px; gap: 6px; font-size: 12px; flex-wrap: nowrap; overflow-x: auto;
+    }
+    .tv-group { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-right: 1px solid #e0e3eb; }
+    .tv-btn {
+      padding: 5px 8px; border-radius: 4px; border: none; background: transparent;
+      color: #131722; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    }
+    .tv-btn:hover { background: #f0f3fa; }
+    .tv-btn.active { color: #2962ff; background: #e3effd; font-weight: 600; }
+    .tv-btn.primary { background: #2962ff; color: #ffffff; font-weight: 600; }
+    .tv-btn.primary:hover { background: #1e53e5; }
+    .tv-input, .tv-select {
+      padding: 4px 8px; border: 1px solid #d1d4dc; border-radius: 4px;
+      background: #ffffff; color: #131722; font-size: 12px; outline: none;
+    }
+    .tv-input:focus, .tv-select:focus { border-color: #2962ff; }
+    #symbol-search-box { width: 190px; font-weight: 600; }
+    #workspace { flex: 1; display: flex; height: calc(100vh - 42px); position: relative; }
+    #left-toolbar {
+      width: 44px; background: #ffffff; border-right: 1px solid #e0e3eb;
+      display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 6px;
+    }
+    .tool-btn {
+      width: 32px; height: 32px; border-radius: 4px; border: none; background: transparent;
+      color: #131722; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    .tool-btn:hover { background: #f0f3fa; }
+    .tool-btn.active { background: #e3effd; color: #2962ff; }
+    #chart-area { flex: 1; position: relative; display: flex; flex-direction: column; min-width: 0; }
+    #tv-legend {
+      position: absolute; top: 10px; left: 14px; z-index: 5; pointer-events: none;
+      font-size: 12px; line-height: 1.5; background: rgba(255,255,255,0.75); padding: 4px 8px; border-radius: 4px;
+    }
+    #legend-title { font-size: 15px; font-weight: 700; color: #131722; }
+    #legend-ohlc { font-family: monospace; font-size: 12px; color: #131722; }
+    #main-chart { flex: 1; width: 100%; }
+    #watchlist { width: 245px; background: #ffffff; border-left: 1px solid #e0e3eb; display: flex; flex-direction: column; }
+    #watchlist.hidden { display: none; }
+    .wl-top { padding: 10px 12px; font-weight: 700; font-size: 13px; border-bottom: 1px solid #e0e3eb; display: flex; justify-content: space-between; }
+    .wl-add { padding: 8px; border-bottom: 1px solid #e0e3eb; display: flex; gap: 4px; }
+    .wl-add input { flex: 1; }
+    #wl-items { flex: 1; overflow-y: auto; }
+    .wl-row { padding: 8px 12px; border-bottom: 1px solid #f0f3fa; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    .wl-row:hover { background: #f0f3fa; }
+    .wl-row.active { background: #e3effd; border-left: 3px solid #2962ff; }
+    .wl-sym { font-weight: 600; display: block; }
+    .wl-desc { font-size: 11px; color: #787b86; }
+    .wl-x { color: #b2b5be; padding: 2px 6px; border-radius: 3px; }
+    .wl-x:hover { color: #f23645; background: #fde8ea; }
+    #ind-menu {
+      display: none; position: absolute; top: 44px; left: 420px; z-index: 20;
+      background: #ffffff; border: 1px solid #e0e3eb; border-radius: 6px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 10px; width: 220px; font-size: 12px;
+    }
+    #ind-menu label { display: flex; align-items: center; gap: 8px; padding: 6px 4px; cursor: pointer; }
+    #ind-menu label:hover { background: #f0f3fa; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div id="tv-header">
+    <div class="tv-group">
+      <input id="symbol-search-box" class="tv-input" type="text" placeholder="Symbol or A / B..." onkeydown="if(event.key==='Enter') loadFromSearch()" />
+      <button class="tv-btn primary" onclick="loadFromSearch()">Go</button>
+    </div>
+
+    <div class="tv-group" id="tf-buttons">
+      <button class="tv-btn" onclick="setTf('5m')">5m</button>
+      <button class="tv-btn" onclick="setTf('15m')">15m</button>
+      <button class="tv-btn" onclick="setTf('1H')">1H</button>
+      <button class="tv-btn active" onclick="setTf('1D')">1D</button>
+      <button class="tv-btn" onclick="setTf('1W')">1W</button>
+      <button class="tv-btn" onclick="setTf('1M')">1M</button>
+      <input id="custom-tf-input" class="tv-input" type="text" placeholder="Custom TF" style="width:74px;" onkeydown="if(event.key==='Enter') applyCustomTf()" />
+    </div>
+
+    <div class="tv-group">
+      <select id="chart-type-select" class="tv-select" onchange="setChartType(this.value)">
+        <option value="candles">Candles</option>
+        <option value="hollow">Hollow Candles</option>
+        <option value="bars">OHLC Bars</option>
+        <option value="line">Line</option>
+        <option value="area">Area</option>
+        <option value="baseline">Baseline</option>
+        <option value="heikin_ashi">Heikin Ashi</option>
+        <option value="renko">Renko</option>
+      </select>
+      <button class="tv-btn" onclick="toggleIndMenu()">Indicators ▾</button>
+    </div>
+
+    <div class="tv-group">
+      <select id="theme-select" class="tv-select" onchange="setTheme(this.value)">
+        <option value="white">Light: Pure White</option>
+        <option value="cream">Light: Warm Cream</option>
+        <option value="slate">Light: Cool Mist</option>
+        <option value="dark">Dark Mode</option>
+      </select>
+    </div>
+
+    <div class="tv-group" style="border-right:none;">
+      <button class="tv-btn primary" onclick="openFyersLogin()">Fyers Login</button>
+      <input id="auth-code-input" class="tv-input" type="text" placeholder="Paste auth_code" style="width:115px;" />
+      <button class="tv-btn" onclick="saveAuthCode()">Connect</button>
+      <span id="status-text" style="color:#089981; font-weight:600; margin-left:4px;"></span>
+    </div>
+
+    <span style="margin-left:auto;"></span>
+    <button class="tv-btn" onclick="toggleWatchlist()">Watchlist ☰</button>
+  </div>
+
+  <div id="ind-menu">
+    <strong style="display:block; margin-bottom:6px; color:#787b86;">OVERLAYS & SUB-PANES</strong>
+    <label><input type="checkbox" id="ind-ema20" checked onchange="renderChartSeries()" /> EMA 20 (Blue)</label>
+    <label><input type="checkbox" id="ind-ema50" checked onchange="renderChartSeries()" /> EMA 50 (Orange)</label>
+    <label><input type="checkbox" id="ind-ema200" onchange="renderChartSeries()" /> EMA 200 (Purple)</label>
+    <label><input type="checkbox" id="ind-bb" onchange="renderChartSeries()" /> Bollinger Bands (20, 2)</label>
+    <label><input type="checkbox" id="ind-vol" checked onchange="renderChartSeries()" /> Volume Histogram</label>
+    <label><input type="checkbox" id="ind-rsi" onchange="renderChartSeries()" /> RSI (14) Bottom Pane</label>
+  </div>
+
+  <div id="workspace">
+    <div id="left-toolbar">
+      <button class="tool-btn active" id="tool-cursor" title="Crosshair" onclick="setTool('cursor')">✛</button>
+      <button class="tool-btn" id="tool-hline" title="Horizontal Support/Resistance Line (Click chart)" onclick="setTool('hline')">―</button>
+      <button class="tool-btn" id="tool-trend" title="Trendline (Click 2 points on chart)" onclick="setTool('trend')">╱</button>
+      <button class="tool-btn" title="Auto-Fit Chart" onclick="chart.timeScale().fitContent()">⊡</button>
+      <button class="tool-btn" title="Clear All Drawings" onclick="clearDrawings()">🗑</button>
+    </div>
+
+    <div id="chart-area">
+      <div id="tv-legend">
+        <div id="legend-title">NSE:NIFTY50-INDEX • 1D</div>
+        <div id="legend-ohlc">O: --  H: --  L: --  C: --</div>
+      </div>
+      <div id="main-chart"></div>
+    </div>
+
+    <div id="watchlist">
+      <div class="wl-top"><span>Watchlist</span><span style="color:#787b86; font-weight:normal;">Stocks, Indices & Ratios</span></div>
+      <div class="wl-add">
+        <input id="wl-new-input" class="tv-input" type="text" placeholder="Add symbol or A / B" onkeydown="if(event.key==='Enter') addWatchlist()" />
+        <button class="tv-btn primary" onclick="addWatchlist()">+</button>
+      </div>
+      <div id="wl-items"></div>
+    </div>
+  </div>
+  <script>
+    const DEFAULT_WL = [
+      { sym: 'NSE:NIFTY50-INDEX', desc: 'Nifty 50 Index' },
+      { sym: 'NSE:BANKNIFTY-INDEX', desc: 'Bank Nifty Index' },
+      { sym: 'NSE:RELIANCE-EQ', desc: 'Reliance Industries' },
+      { sym: '^DJI', desc: 'Dow Jones Industrial' },
+      { sym: 'GC=F', desc: 'Gold Futures (XAU)' },
+      { sym: 'BTC-USD', desc: 'Bitcoin / USD' },
+      { sym: 'NSE:NIFTY50-INDEX / GC=F', desc: 'Ratio: Nifty / Gold' },
+      { sym: '^DJI / GC=F', desc: 'Ratio: Dow / Gold' },
+      { sym: 'NSE:NIFTYBANK-INDEX / NSE:NIFTY50-INDEX', desc: 'Ratio: BankNifty / Nifty' }
+    ];
+
+    const saved = JSON.parse(localStorage.getItem('tv_lwc_state') || '{}');
+    let watchlist = saved.watchlist || DEFAULT_WL;
+    let currentSym = saved.currentSym || 'NSE:NIFTY50-INDEX';
+    let currentTf = saved.currentTf || '1D';
+    let currentType = saved.currentType || 'candles';
+    let currentTheme = saved.currentTheme || 'white';
+    let rawCandles = [];
+
+    let chart = null;
+    let mainSeriesRef = null;
+    let activeSeries = [];
+    let activeTool = 'cursor';
+    let trendFirstPoint = null;
+    let trendLines = [];
+    let priceLines = [];
+
+    function savePrefs() {
+      localStorage.setItem('tv_lwc_state', JSON.stringify({
+        watchlist: watchlist,
+        currentSym: currentSym,
+        currentTf: currentTf,
+        currentType: currentType,
+        currentTheme: currentTheme
+      }));
+    }
+
+    function calcEMA(data, period) {
+      const k = 2 / (period + 1);
+      let ema = data[0].close;
+      return data.map(function (d, i) {
+        if (i > 0) ema = d.close * k + ema * (1 - k);
+        return { time: d.time, value: Number(ema.toFixed(4)) };
+      });
+    }
+
+    function calcBB(data, period, mult) {
+      const upper = [];
+      const lower = [];
+      for (let i = period - 1; i < data.length; i++) {
+        let sum = 0;
+        for (let j = 0; j < period; j++) sum += data[i - j].close;
+        const mean = sum / period;
+        let sqSum = 0;
+        for (let j = 0; j < period; j++) sqSum += Math.pow(data[i - j].close - mean, 2);
+        const std = Math.sqrt(sqSum / period);
+        upper.push({ time: data[i].time, value: Number((mean + mult * std).toFixed(4)) });
+        lower.push({ time: data[i].time, value: Number((mean - mult * std).toFixed(4)) });
+      }
+      return { upper: upper, lower: lower };
+    }
+
+    function calcRSI(data, period) {
+      const out = [];
+      let gains = 0;
+      let losses = 0;
+      for (let i = 1; i <= period && i < data.length; i++) {
+        const diff = data[i].close - data[i - 1].close;
+        if (diff >= 0) gains += diff; else losses -= diff;
+      }
+      let avgGain = gains / period;
+      let avgLoss = losses / period;
+      for (let i = period + 1; i < data.length; i++) {
+        const diff = data[i].close - data[i - 1].close;
+        const g = diff > 0 ? diff : 0;
+        const l = diff < 0 ? -diff : 0;
+        avgGain = (avgGain * (period - 1) + g) / period;
+        avgLoss = (avgLoss * (period - 1) + l) / period;
+        const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+        out.push({ time: data[i].time, value: Number((100 - 100 / (1 + rs)).toFixed(2)) });
+      }
+      return out;
+    }
+
+    function clearSeries() {
+      activeSeries.forEach(function (s) {
+        try { chart.removeSeries(s); } catch (e) {}
+      });
+      activeSeries = [];
+      priceLines = [];
+      mainSeriesRef = null;
+    }
+
+    function renderChartSeries() {
+      if (!chart || !rawCandles.length) return;
+      clearSeries();
+
+      const LWC = window.LightweightCharts;
+      let mainSeries = null;
+
+      if (currentType === 'candles' || currentType === 'heikin_ashi' || currentType === 'renko') {
+        mainSeries = chart.addSeries(LWC.CandlestickSeries, {
+          upColor: '#089981', downColor: '#f23645',
+          borderUpColor: '#089981', borderDownColor: '#f23645',
+          wickUpColor: '#089981', wickDownColor: '#f23645'
+        });
+        mainSeries.setData(rawCandles);
+      } else if (currentType === 'hollow') {
+        mainSeries = chart.addSeries(LWC.CandlestickSeries, {
+          upColor: 'transparent', downColor: '#f23645',
+          borderUpColor: '#089981', borderDownColor: '#f23645',
+          wickUpColor: '#089981', wickDownColor: '#f23645'
+        });
+        mainSeries.setData(rawCandles);
+      } else if (currentType === 'bars') {
+        mainSeries = chart.addSeries(LWC.BarSeries, {
+          upColor: '#089981', downColor: '#f23645'
+        });
+        mainSeries.setData(rawCandles);
+      } else if (currentType === 'line') {
+        mainSeries = chart.addSeries(LWC.LineSeries, { color: '#2962ff', lineWidth: 2 });
+        mainSeries.setData(rawCandles.map(function (c) { return { time: c.time, value: c.close }; }));
+      } else if (currentType === 'area') {
+        mainSeries = chart.addSeries(LWC.AreaSeries, {
+          lineColor: '#2962ff', topColor: 'rgba(41, 98, 255, 0.28)', bottomColor: 'rgba(41, 98, 255, 0.02)'
+        });
+        mainSeries.setData(rawCandles.map(function (c) { return { time: c.time, value: c.close }; }));
+      } else if (currentType === 'baseline') {
+        const mid = rawCandles[Math.floor(rawCandles.length / 2)].close;
+        mainSeries = chart.addSeries(LWC.BaselineSeries, {
+          baseValue: { type: 'price', price: mid },
+          topLineColor: '#089981', topFillColor1: 'rgba(8, 153, 129, 0.28)', topFillColor2: 'rgba(8, 153, 129, 0.02)',
+          bottomLineColor: '#f23645', bottomFillColor1: 'rgba(242, 54, 69, 0.02)', bottomFillColor2: 'rgba(242, 54, 69, 0.28)'
+        });
+        mainSeries.setData(rawCandles.map(function (c) { return { time: c.time, value: c.close }; }));
+      }
+
+      activeSeries.push(mainSeries);
+      mainSeriesRef = mainSeries;
+      if (document.getElementById('ind-ema20').checked && rawCandles.length > 20) {
+        const s20 = chart.addSeries(LWC.LineSeries, { color: '#2962ff', lineWidth: 1, title: 'EMA 20' });
+        s20.setData(calcEMA(rawCandles, 20));
+        activeSeries.push(s20);
+      }
+      if (document.getElementById('ind-ema50').checked && rawCandles.length > 50) {
+        const s50 = chart.addSeries(LWC.LineSeries, { color: '#ff9800', lineWidth: 1, title: 'EMA 50' });
+        s50.setData(calcEMA(rawCandles, 50));
+        activeSeries.push(s50);
+      }
+      if (document.getElementById('ind-ema200').checked && rawCandles.length > 200) {
+        const s200 = chart.addSeries(LWC.LineSeries, { color: '#9c27b0', lineWidth: 2, title: 'EMA 200' });
+        s200.setData(calcEMA(rawCandles, 200));
+        activeSeries.push(s200);
+      }
+      if (document.getElementById('ind-bb').checked && rawCandles.length > 20) {
+        const bb = calcBB(rawCandles, 20, 2);
+        const u = chart.addSeries(LWC.LineSeries, { color: 'rgba(33, 150, 243, 0.5)', lineWidth: 1 });
+        const l = chart.addSeries(LWC.LineSeries, { color: 'rgba(33, 150, 243, 0.5)', lineWidth: 1 });
+        u.setData(bb.upper);
+        l.setData(bb.lower);
+        activeSeries.push(u, l);
+      }
+      if (document.getElementById('ind-vol').checked) {
+        const vol = chart.addSeries(LWC.HistogramSeries, {
+          priceFormat: { type: 'volume' },
+          priceScaleId: 'vol'
+        });
+        chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+        vol.setData(rawCandles.map(function (c) {
+          return {
+            time: c.time,
+            value: c.volume || 0,
+            color: c.close >= c.open ? 'rgba(8, 153, 129, 0.35)' : 'rgba(242, 54, 69, 0.35)'
+          };
+        }));
+        activeSeries.push(vol);
+      }
+      if (document.getElementById('ind-rsi').checked && rawCandles.length > 15) {
+        const rsiSeries = chart.addSeries(LWC.LineSeries, { color: '#7e57c2', lineWidth: 2, title: 'RSI 14' }, 1);
+        rsiSeries.setData(calcRSI(rawCandles, 14));
+        activeSeries.push(rsiSeries);
+      }
+
+      const last = rawCandles[rawCandles.length - 1];
+      updateLegend(last);
+    }
+
+    function updateLegend(bar) {
+      document.getElementById('legend-title').textContent = currentSym + '  •  ' + currentTf;
+      if (bar) {
+        document.getElementById('legend-ohlc').textContent =
+          'O: ' + bar.open + '   H: ' + bar.high + '   L: ' + bar.low + '   C: ' + bar.close;
+      }
+    }
+
+    async function loadSymbol(sym) {
+      currentSym = sym.trim();
+      document.getElementById('symbol-search-box').value = currentSym;
+      document.getElementById('status-text').textContent = 'Loading...';
+      savePrefs();
+      renderWatchlist();
+
+      const backendStyle = (currentType === 'heikin_ashi' || currentType === 'renko') ? currentType : 'standard';
+      const url = '/api/candles?symbol=' + encodeURIComponent(currentSym) + '&tf=' + encodeURIComponent(currentTf) + '&style=' + backendStyle;
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data) || !data.length) {
+          document.getElementById('status-text').textContent = 'No data';
+          return;
+        }
+        const seen = {};
+        rawCandles = [];
+        data.forEach(function (d) {
+          const t = Math.floor(d.timestamp / 1000);
+          if (!seen[t]) {
+            seen[t] = true;
+            rawCandles.push({ time: t, open: d.open, high: d.high, low: d.low, close: d.close, volume: d.volume });
+          }
+        });
+        rawCandles.sort(function (a, b) { return a.time - b.time; });
+        document.getElementById('status-text').textContent = '';
+        renderChartSeries();
+        chart.timeScale().fitContent();
+      } catch (e) {
+        document.getElementById('status-text').textContent = 'Fetch error';
+      }
+    }
+    function loadFromSearch() {
+      const val = document.getElementById('symbol-search-box').value.trim();
+      if (val) loadSymbol(val);
+    }
+
+    function setTf(tf) {
+      currentTf = tf;
+      document.querySelectorAll('#tf-buttons .tv-btn').forEach(function (b) {
+        b.classList.toggle('active', b.textContent === tf);
+      });
+      loadSymbol(currentSym);
+    }
+
+    function applyCustomTf() {
+      const val = document.getElementById('custom-tf-input').value.trim();
+      if (!val) return;
+      currentTf = val;
+      document.querySelectorAll('#tf-buttons .tv-btn').forEach(function (b) { b.classList.remove('active'); });
+      loadSymbol(currentSym);
+    }
+
+    function setChartType(t) {
+      currentType = t;
+      savePrefs();
+      loadSymbol(currentSym);
+    }
+
+    function toggleIndMenu() {
+      const m = document.getElementById('ind-menu');
+      m.style.display = m.style.display === 'block' ? 'none' : 'block';
+    }
+
+    function setTheme(mode) {
+      currentTheme = mode;
+      savePrefs();
+      if (!chart) return;
+      const isDark = mode === 'dark';
+      const bgColors = { white: '#ffffff', cream: '#fdf6e3', slate: '#f1f5f9', dark: '#131722' };
+      const gridColors = { white: '#f0f3fa', cream: '#eee8d5', slate: '#e2e8f0', dark: '#2a2e39' };
+      const textColors = { white: '#131722', cream: '#131722', slate: '#131722', dark: '#d1d4dc' };
+
+      document.body.style.background = bgColors[mode];
+      document.getElementById('tv-header').style.background = bgColors[mode];
+      document.getElementById('left-toolbar').style.background = bgColors[mode];
+      document.getElementById('watchlist').style.background = bgColors[mode];
+      document.getElementById('legend-title').style.color = textColors[mode];
+      document.getElementById('legend-ohlc').style.color = textColors[mode];
+      document.getElementById('tv-legend').style.background = isDark ? 'rgba(19,23,34,0.75)' : 'rgba(255,255,255,0.75)';
+
+      chart.applyOptions({
+        layout: { background: { color: bgColors[mode] }, textColor: textColors[mode] },
+        grid: { vertLines: { color: gridColors[mode] }, horzLines: { color: gridColors[mode] } }
+      });
+    }
+
+    function setTool(tool) {
+      activeTool = tool;
+      trendFirstPoint = null;
+      document.querySelectorAll('.tool-btn').forEach(function (b) { b.classList.remove('active'); });
+      const el = document.getElementById('tool-' + tool);
+      if (el) el.classList.add('active');
+    }
+
+    function clearDrawings() {
+      if (mainSeriesRef) {
+        priceLines.forEach(function (pl) {
+          try { mainSeriesRef.removePriceLine(pl); } catch (e) {}
+        });
+      }
+      priceLines = [];
+      trendLines.forEach(function (tl) {
+        try { chart.removeSeries(tl); } catch (e) {}
+      });
+      trendLines = [];
+    }
+
+    function renderWatchlist() {
+      const box = document.getElementById('wl-items');
+      box.innerHTML = '';
+      watchlist.forEach(function (item, idx) {
+        const row = document.createElement('div');
+        row.className = 'wl-row' + (item.sym === currentSym ? ' active' : '');
+
+        const left = document.createElement('div');
+        left.style.flex = '1';
+        left.onclick = function () { loadSymbol(item.sym); };
+
+        const s = document.createElement('span');
+        s.className = 'wl-sym';
+        s.textContent = item.sym;
+
+        const d = document.createElement('span');
+        d.className = 'wl-desc';
+        d.textContent = item.desc;
+
+        left.appendChild(s);
+        left.appendChild(d);
+
+        const del = document.createElement('span');
+        del.className = 'wl-x';
+        del.textContent = '✕';
+        del.onclick = function (e) {
+          e.stopPropagation();
+          watchlist.splice(idx, 1);
+          savePrefs();
+          renderWatchlist();
+        };
+
+        row.appendChild(left);
+        row.appendChild(del);
+        box.appendChild(row);
+      });
+    }
+
+    function addWatchlist() {
+      const inp = document.getElementById('wl-new-input');
+      const val = inp.value.trim();
+      if (!val) return;
+      if (!watchlist.some(function (w) { return w.sym.toLowerCase() === val.toLowerCase(); })) {
+        watchlist.unshift({ sym: val, desc: 'Custom Symbol / Ratio' });
+      }
+      inp.value = '';
+      loadSymbol(val);
+    }
+
+    function toggleWatchlist() {
+      document.getElementById('watchlist').classList.toggle('hidden');
+      setTimeout(function () {
+        const el = document.getElementById('main-chart');
+        chart.resize(el.clientWidth, el.clientHeight);
+      }, 50);
+    }
+
+    async function openFyersLogin() {
+      const res = await fetch('/api/fyers-login-url');
+      const data = await res.json();
+      if (data.url) window.open(data.url, '_blank');
+    }
+
+    async function saveAuthCode() {
+      const code = document.getElementById('auth-code-input').value.trim();
+      if (!code) return alert('Paste auth_code first');
+      const res = await fetch('/api/set-auth-code?auth_code=' + encodeURIComponent(code), { method: 'POST' });
+      if (res.ok) {
+        document.getElementById('status-text').textContent = 'Fyers Connected!';
+        loadSymbol(currentSym);
+      } else {
+        alert('Auth failed — check code');
+      }
+    }
+
+    window.onload = function () {
+      const container = document.getElementById('main-chart');
+      chart = window.LightweightCharts.createChart(container, {
+        width: container.clientWidth,
+        height: container.clientHeight,
+        crosshair: { mode: window.LightweightCharts.CrosshairMode.Normal },
+        rightPriceScale: { borderColor: '#e0e3eb' },
+        timeScale: { borderColor: '#e0e3eb', timeVisible: true }
+      });
+
+      chart.subscribeCrosshairMove(function (param) {
+        if (!param || !param.time || !mainSeriesRef) return;
+        const bar = param.seriesData.get(mainSeriesRef);
+        if (bar && bar.open !== undefined) updateLegend(bar);
+      });
+
+      chart.subscribeClick(function (param) {
+        if (!param || !param.point || !mainSeriesRef) return;
+        const price = mainSeriesRef.coordinateToPrice(param.point.y);
+        if (price === null) return;
+
+        if (activeTool === 'hline') {
+          const pl = mainSeriesRef.createPriceLine({
+            price: Number(price.toFixed(4)),
+            color: '#2962ff',
+            lineWidth: 2,
+            lineStyle: window.LightweightCharts.LineStyle.Solid,
+            axisLabelVisible: true,
+            title: 'Level'
+          });
+          priceLines.push(pl);
+          setTool('cursor');
+        } else if (activeTool === 'trend' && param.time) {
+          if (!trendFirstPoint) {
+            trendFirstPoint = { time: param.time, value: Number(price.toFixed(4)) };
+            document.getElementById('status-text').textContent = 'Click 2nd point...';
+          } else {
+            const p1 = trendFirstPoint;
+            const p2 = { time: param.time, value: Number(price.toFixed(4)) };
+            if (p1.time !== p2.time) {
+              const pts = p1.time < p2.time ? [p1, p2] : [p2, p1];
+              const tl = chart.addSeries(window.LightweightCharts.LineSeries, { color: '#2962ff', lineWidth: 2 });
+              tl.setData(pts);
+              trendLines.push(tl);
+            }
+            trendFirstPoint = null;
+            document.getElementById('status-text').textContent = '';
+            setTool('cursor');
+          }
+        }
+      });
+
+      window.addEventListener('resize', function () {
+        chart.resize(container.clientWidth, container.clientHeight);
+      });
+
+      document.getElementById('chart-type-select').value = currentType;
+      document.getElementById('theme-select').value = currentTheme;
+      setTheme(currentTheme);
+      loadSymbol(currentSym);
+    };
+  </script>
+</body>
+</html>
