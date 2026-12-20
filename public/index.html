@@ -736,34 +736,34 @@
     });
   </script>
     <script>
-    const INDICATOR_CATALOG = [
-      { id: 'ema', name: 'EMA — Exponential Moving Average', cat: 'Trend', params:, color: '#2962ff' },
-      { id: 'sma', name: 'SMA — Simple Moving Average', cat: 'Trend', params:, color: '#ff9800' },
-      { id: 'wma', name: 'WMA — Weighted Moving Average', cat: 'Trend', params:, color: '#00bcd4' },
-      { id: 'hma', name: 'HMA — Hull Moving Average', cat: 'Trend', params:, color: '#9c27b0' },
-      { id: 'vwma', name: 'VWMA — Volume Weighted MA', cat: 'Trend', params:, color: '#e91e63' },
-      { id: 'vwap', name: 'VWAP — Rolling Volume Weighted Price', cat: 'Trend', params:, color: '#ff5722' },
-      { id: 'bb', name: 'Bollinger Bands (Length, Mult)', cat: 'Volatility', params:, color: '#2196f3' },
-      { id: 'kc', name: 'Keltner Channels (Length, Mult)', cat: 'Volatility', params: [20, 1.5], color: '#009688' },
-      { id: 'dc', name: 'Donchian Channels (Length)', cat: 'Volatility', params:, color: '#3f51b5' },
-      { id: 'supertrend', name: 'Supertrend (ATR Period, Mult)', cat: 'Trend', params:, color: '#089981' },
-      { id: 'ichimoku', name: 'Ichimoku (Tenkan, Kijun)', cat: 'Trend', params:, color: '#673ab7' },
-      { id: 'vol', name: 'Volume Histogram', cat: 'Volume', params: [], color: '#089981' },
-      { id: 'rsi', name: 'RSI — Relative Strength Index', cat: 'Oscillator', params:, color: '#7e57c2' },
-      { id: 'macd', name: 'MACD (Fast, Slow, Signal)', cat: 'Oscillator', params:, color: '#2962ff' },
-      { id: 'stoch', name: 'Stochastic Oscillator (%K, %D)', cat: 'Oscillator', params:, color: '#2962ff' },
-      { id: 'atr', name: 'ATR — Average True Range', cat: 'Volatility', params:, color: '#d84315' },
-      { id: 'cci', name: 'CCI — Commodity Channel Index', cat: 'Oscillator', params:, color: '#00897b' },
-      { id: 'willr', name: 'Williams %R', cat: 'Oscillator', params:, color: '#6a1b9a' },
-      { id: 'mfi', name: 'MFI — Money Flow Index', cat: 'Volume', params:, color: '#2e7d32' },
-      { id: 'roc', name: 'ROC — Rate of Change %', cat: 'Oscillator', params:, color: '#1565c0' },
-      { id: 'obv', name: 'OBV — On-Balance Volume', cat: 'Volume', params: [], color: '#ef6c00' }
+        const INDICATOR_CATALOG = [
+      { id: 'ema', name: 'EMA — Exponential Moving Average', cat: 'Trend', params: new Array(20), color: '#2962ff' },
+      { id: 'sma', name: 'SMA — Simple Moving Average', cat: 'Trend', params: new Array(20), color: '#ff9800' },
+      { id: 'wma', name: 'WMA — Weighted Moving Average', cat: 'Trend', params: new Array(20), color: '#00bcd4' },
+      { id: 'hma', name: 'HMA — Hull Moving Average', cat: 'Trend', params: new Array(20), color: '#9c27b0' },
+      { id: 'vwma', name: 'VWMA — Volume Weighted MA', cat: 'Trend', params: new Array(20), color: '#e91e63' },
+      { id: 'vwap', name: 'VWAP — Rolling Volume Weighted Price', cat: 'Trend', params: new Array(20), color: '#ff5722' },
+      { id: 'bb', name: 'Bollinger Bands (Length, Mult)', cat: 'Volatility', params: new Array(20, 2), color: '#2196f3' },
+      { id: 'kc', name: 'Keltner Channels (Length, Mult)', cat: 'Volatility', params: new Array(20, 1.5), color: '#009688' },
+      { id: 'dc', name: 'Donchian Channels (Length)', cat: 'Volatility', params: new Array(20), color: '#3f51b5' },
+      { id: 'supertrend', name: 'Supertrend (ATR Period, Mult)', cat: 'Trend', params: new Array(10, 3), color: '#089981' },
+      { id: 'ichimoku', name: 'Ichimoku (Tenkan, Kijun)', cat: 'Trend', params: new Array(9, 26), color: '#673ab7' },
+      { id: 'vol', name: 'Volume Histogram', cat: 'Volume', params: new Array(), color: '#089981' },
+      { id: 'rsi', name: 'RSI — Relative Strength Index', cat: 'Oscillator', params: new Array(14), color: '#7e57c2' },
+      { id: 'macd', name: 'MACD (Fast, Slow, Signal)', cat: 'Oscillator', params: new Array(12, 26, 9), color: '#2962ff' },
+      { id: 'stoch', name: 'Stochastic Oscillator (%K, %D)', cat: 'Oscillator', params: new Array(14, 3), color: '#2962ff' },
+      { id: 'atr', name: 'ATR — Average True Range', cat: 'Volatility', params: new Array(14), color: '#d84315' },
+      { id: 'cci', name: 'CCI — Commodity Channel Index', cat: 'Oscillator', params: new Array(20), color: '#00897b' },
+      { id: 'willr', name: 'Williams %R', cat: 'Oscillator', params: new Array(14), color: '#6a1b9a' },
+      { id: 'mfi', name: 'MFI — Money Flow Index', cat: 'Volume', params: new Array(14), color: '#2e7d32' },
+      { id: 'roc', name: 'ROC — Rate of Change %', cat: 'Oscillator', params: new Array(12), color: '#1565c0' },
+      { id: 'obv', name: 'OBV — On-Balance Volume', cat: 'Volume', params: new Array(), color: '#ef6c00' }
     ];
 
     let activeIndicators = JSON.parse(localStorage.getItem('tv_active_inds') || 'null') || [
-      { uid: 'ema_20', id: 'ema', name: 'EMA', params:, color: '#2962ff' },
-      { uid: 'ema_50', id: 'ema', name: 'EMA', params:, color: '#ff9800' },
-      { uid: 'vol_0', id: 'vol', name: 'Volume', params: [], color: '#089981' }
+      { uid: 'ema_20', id: 'ema', name: 'EMA', params: new Array(20), color: '#2962ff' },
+      { uid: 'ema_50', id: 'ema', name: 'EMA', params: new Array(50), color: '#ff9800' },
+      { uid: 'vol_0', id: 'vol', name: 'Volume', params: new Array(), color: '#089981' }
     ];
 
     function saveIndicators() {
