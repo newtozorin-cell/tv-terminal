@@ -126,3 +126,91 @@ def fetch_series(raw_symbol: str, tf: str = "1D") -> pd.DataFrame:
     rule_map = {"m": str(num) + "min", "h": str(num) + "h", "d": str(num) + "D", "w": str(num) + "W", "mo": str(num) + "ME"}
     rule = rule_map.get(unit, "1D")
     return df.resample(rule).agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}).dropna()
+def apply_chart_style(df: pd.DataFrame, style: str) -> pd.DataFrame:
+    if style == "heikin_ashi" and len(df) > 0:
+        ha = df.copy()
+        ha["close"] = (df["open"] + df["high"] + df["low"] + df["close"]) / 4
+        ha_open = [df["open"].iloc[0]]
+        for i in range(1, len(df)):
+            ha_open.append((ha_open[i - 1] + ha["close"].iloc[i - 1]) / 2)
+        ha["open"] = ha_open
+        ha["high"] = ha[["open", "close", "high"]].max(axis=1)
+        ha["low"] = ha[["open", "close", "low"]].min(axis=1)
+        return ha
+
+    if style == "renko" and len(df) > 2:
+        brick = float((df["high"] - df["low"]).tail(30).mean()) or (float(df["close"].iloc[-1]) * 0.01)
+        bricks = []
+        last_close = float(df["close"].iloc[0])
+        for ts, row in df.iterrows():
+            price = float(row["close"])
+            diff = price - last_close
+            while abs(diff) >= brick:
+                step = brick if diff > 0 else -brick
+                new_close = last_close + step
+                bricks.append({"dt": ts, "open": last_close, "high": max(last_close, new_close), "low": min(last_close, new_close), "close": new_close, "volume": float(row["volume"])})
+                last_close = new_close
+                diff = price - last_close
+        if bricks:
+            renko_df = pd.DataFrame(bricks)
+            renko_df["dt"] = pd.date_range(end=df.index[-1], periods=len(renko_df), freq="1min")
+            return renko_df.set_index("dt")
+    return df
+
+@app.get("/api/fyers-login-url")
+def get_fyers_login_url():
+    session = fyersModel.SessionModel(client_id=FYERS_CLIENT_ID, secret_key=FYERS_SECRET_KEY, redirect_uri=FYERS_REDIRECT_URI, response_type="code", grant_type="authorization_code")
+    return {"url": session.generate_authcode()}
+
+@app.post("/api/set-auth-code")
+def set_auth_code(auth_code: str):
+    session = fyersModel.SessionModel(client_id=FYERS_CLIENT_ID, secret_key=FYERS_SECRET_KEY, redirect_uri=FYERS_REDIRECT_URI, response_type="code", grant_type="authorization_code")
+    session.set_token(auth_code.strip())
+    res = session.generate_token()
+    if "access_token" in res:
+        TOKEN_STORAGE["access_token"] = res["access_token"]
+        CACHE.clear()
+        return {"status": "ok", "message": "Fyers connected!"}
+    raise HTTPException(status_code=400, detail="Fyers auth failed: " + str(res))
+
+@app.get("/api/candles")
+def get_candles(symbol: str = "NSE:NIFTY50-INDEX", tf: str = "1D", style: str = "standard"):
+    cache_key = symbol + "|" + tf + "|" + style + "|" + str(bool(TOKEN_STORAGE["access_token"]))
+    now = time.time()
+    if cache_key in CACHE and (now - CACHE[cache_key]["ts"] < 60):
+        return CACHE[cache_key]["data"]
+
+    if "/" in symbol:
+        left, right = symbol.split("/", 1)
+        df_a = fetch_series(left, tf)
+        df_b = fetch_series(right, tf)
+        if tf.lower().endswith(("d", "w", "mo")):
+            df_a.index = df_a.index.normalize()
+            df_b.index = df_b.index.normalize()
+        joined = df_a.join(df_b, lsuffix="_a", rsuffix="_b", how="inner").dropna()
+        out = pd.DataFrame(index=joined.index)
+        out["open"] = joined["open_a"] / joined["open_b"]
+        out["high"] = joined["high_a"] / joined["low_b"]
+        out["low"] = joined["low_a"] / joined["high_b"]
+        out["close"] = joined["close_a"] / joined["close_b"]
+        out["volume"] = joined["volume_a"]
+    else:
+        out = fetch_series(symbol, tf)
+
+    out = apply_chart_style(out, style)
+
+    candles = []
+    for ts_idx, row in out.iterrows():
+        candles.append({
+            "timestamp": int(ts_idx.timestamp() * 1000),
+            "open": round(float(row["open"]), 4),
+            "high": round(float(row["high"]), 4),
+            "low": round(float(row["low"]), 4),
+            "close": round(float(row["close"]), 4),
+            "volume": float(row["volume"])
+        })
+    CACHE[cache_key] = {"ts": now, "data": candles}
+    return candles
+
+if os.path.exists("public"):
+    app.mount("/", StaticFiles(directory="public", html=True), name="static")
