@@ -362,12 +362,12 @@
       const backendStyle = (currentType === 'heikin_ashi' || currentType === 'renko') ? currentType : 'standard';
       const url = '/api/candles?symbol=' + encodeURIComponent(currentSym) + '&tf=' + encodeURIComponent(currentTf) + '&style=' + backendStyle;
       try {
-        const res = await fetch(url);
-        const data = await res.json();
-        if (!res.ok || !Array.isArray(data) || !data.length) {
-          document.getElementById('status-text').textContent = 'No data';
-          return;
-        }
+             const res = await fetch(url);
+     const data = await res.json();
+     if (!res.ok || !Array.isArray(data) || !data.length) {
+       document.getElementById('status-text').textContent = data.detail || 'No data';
+       return;
+     }
         const seen = {};
         rawCandles = [];
         data.forEach(function (d) {
