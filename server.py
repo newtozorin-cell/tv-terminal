@@ -1,6 +1,9 @@
 import os
 import time
 import datetime
+import urllib.request
+import csv
+import io
 import pandas as pd
 import yfinance as yf
 from curl_cffi import requests as cffi_requests
@@ -17,44 +20,101 @@ FYERS_SECRET_KEY = os.getenv("FYERS_SECRET_KEY", "").strip()
 FYERS_REDIRECT_URI = os.getenv("FYERS_REDIRECT_URI", "https://127.0.0").strip()
 TOKEN_STORAGE = {"access_token": os.getenv("FYERS_ACCESS_TOKEN", "").strip()}
 CACHE = {}
+SYMBOL_CATALOG = []
 
 INDEX_ALIASES = {
     "NIFTY": ("NSE:NIFTY50-INDEX", "^NSEI"),
     "NIFTY50": ("NSE:NIFTY50-INDEX", "^NSEI"),
     "NSE:NIFTY50-INDEX": ("NSE:NIFTY50-INDEX", "^NSEI"),
+    "SENSEX": ("BSE:SENSEX-INDEX", "^BSESN"),
+    "BSE:SENSEX-INDEX": ("BSE:SENSEX-INDEX", "^BSESN"),
     "BANKNIFTY": ("NSE:NIFTYBANK-INDEX", "^NSEBANK"),
     "NSE:NIFTYBANK-INDEX": ("NSE:NIFTYBANK-INDEX", "^NSEBANK"),
+    "FINNIFTY": ("NSE:FINNIFTY-INDEX", "^NSEI"),
+    "MIDCPNIFTY": ("NSE:MIDCPNIFTY-INDEX", "^NSEMDCP50"),
     "NIFTYIT": ("NSE:NIFTYIT-INDEX", "^CNXIT"),
     "NSE:NIFTYIT-INDEX": ("NSE:NIFTYIT-INDEX", "^CNXIT"),
+    "INDIAVIX": ("NSE:INDIAVIX-INDEX", "^INDIAVIX"),
     "GOLDBEES": ("NSE:GOLDBEES-EQ", "GOLDBEES.NS"),
     "NSE:GOLDBEES-EQ": ("NSE:GOLDBEES-EQ", "GOLDBEES.NS"),
     "NIFTYBEES": ("NSE:NIFTYBEES-EQ", "NIFTYBEES.NS"),
     "SILVERBEES": ("NSE:SILVERBEES-EQ", "SILVERBEES.NS"),
     "DOW": (None, "^DJI"),
     "^DJI": (None, "^DJI"),
+    "NASDAQ": (None, "^IXIC"),
+    "SPX": (None, "^GSPC"),
     "GOLD": (None, "GC=F"),
     "XAUUSD": (None, "GC=F"),
     "XAUUSD=X": (None, "GC=F"),
     "GC=F": (None, "GC=F"),
     "SILVER": (None, "SI=F"),
     "XAGUSD=X": (None, "SI=F"),
+    "OIL": (None, "CL=F"),
+    "CRUDE": (None, "CL=F"),
     "BTC": (None, "BTC-USD"),
     "BTC-USD": (None, "BTC-USD")
 }
 
+def load_fyers_symbols():
+    global SYMBOL_CATALOG
+    items = [
+        {"sym": "NSE:NIFTY50-INDEX", "desc": "Nifty 50 Index (NSE)"},
+        {"sym": "BSE:SENSEX-INDEX", "desc": "BSE Sensex Index (BSE)"},
+        {"sym": "NSE:NIFTYBANK-INDEX", "desc": "Nifty Bank Index (NSE)"},
+        {"sym": "NSE:NIFTYIT-INDEX", "desc": "Nifty IT Index (NSE)"},
+        {"sym": "NSE:INDIAVIX-INDEX", "desc": "India VIX (NSE)"},
+        {"sym": "^DJI", "desc": "Dow Jones Industrial Average"},
+        {"sym": "^GSPC", "desc": "S&P 500 Index"},
+        {"sym": "GC=F", "desc": "Gold Futures (XAU)"},
+        {"sym": "SI=F", "desc": "Silver Futures (XAG)"},
+        {"sym": "CL=F", "desc": "Crude Oil WTI Futures"},
+        {"sym": "BTC-USD", "desc": "Bitcoin / US Dollar"}
+    ]
+    urls = [
+        "https://fyers.in",
+        "https://fyers.in"
+    ]
+    for u in urls:
+        try:
+            req = urllib.request.urlopen(u, timeout=8)
+            lines = req.read().decode("utf-8", errors="ignore").splitlines()
+            reader = csv.reader(lines)
+            for row in reader:
+                if len(row) > 9:
+                    ticker = row[9].strip()
+                    name = row[1].strip()
+                    if ticker.endswith("-EQ") or ticker.endswith("-INDEX"):
+                        items.append({"sym": ticker, "desc": name})
+        except Exception:
+            pass
+    SYMBOL_CATALOG = items
+
+load_fyers_symbols()
+
+@app.get("/api/search")
+def search_symbols(q: str = ""):
+    query = q.strip().upper()
+    if not query:
+        return SYMBOL_CATALOG[:15]
+    matches = [x for x in SYMBOL_CATALOG if query in x["sym"].upper() or query in x["desc"].upper()]
+    return matches[:25]
 def resolve_symbol(raw_sym: str):
     s = raw_sym.strip().upper()
     if s in INDEX_ALIASES:
         return INDEX_ALIASES[s]
-    # Explicit Fyers format e.g. NSE:TATASTEEL-EQ or MCX:GOLD...
     if ":" in s:
         base = s.split(":", 1)[1]
         yf_guess = base.replace("-EQ", ".NS") if s.startswith("NSE:") else base.replace("-EQ", ".BO")
         return (s, yf_guess)
-    # Explicit Yahoo format e.g. TATASTEEL.NS, ^GSPC, EURUSD=X, AAPL
     if "." in s or "^" in s or "=" in s or "-" in s:
         return (None, s)
-    # Plain word typed by user e.g. "tatasteel" or "reliance" -> treat as NSE Equity!
+    # Check loaded Fyers catalog first (finds BSE or NSE matches automatically)
+    for item in SYMBOL_CATALOG:
+        sym = item["sym"]
+        if sym == "NSE:" + s + "-EQ" or sym == "BSE:" + s + "-EQ" or sym == "NSE:" + s + "-INDEX" or sym == "BSE:" + s + "-INDEX":
+            base = sym.split(":", 1)[1]
+            yf_guess = base.replace("-EQ", ".NS") if sym.startswith("NSE:") else base.replace("-EQ", ".BO")
+            return (sym, yf_guess)
     return ("NSE:" + s + "-EQ", s + ".NS")
 
 def parse_tf(tf: str):
@@ -83,15 +143,9 @@ def fetch_series(raw_symbol: str, tf: str = "1D") -> pd.DataFrame:
     fyers_sym, yf_sym = resolve_symbol(raw_symbol)
     num, unit = parse_tf(tf)
     end_dt = datetime.datetime.now()
-    fyers_err = ""
 
     if fyers_sym and TOKEN_STORAGE["access_token"]:
-        fyers = fyersModel.FyersModel(
-            client_id=FYERS_CLIENT_ID,
-            token=TOKEN_STORAGE["access_token"],
-            is_async=False,
-            log_path=""
-        )
+        fyers = fyersModel.FyersModel(client_id=FYERS_CLIENT_ID, token=TOKEN_STORAGE["access_token"], is_async=False, log_path="")
         res_str = str(num) if unit == "m" else (str(num * 60) if unit == "h" else "D")
         days_back = 60 if unit == "m" else (180 if unit == "h" else 1825)
         start_dt = end_dt - datetime.timedelta(days=days_back)
@@ -126,6 +180,7 @@ def fetch_series(raw_symbol: str, tf: str = "1D") -> pd.DataFrame:
     rule_map = {"m": str(num) + "min", "h": str(num) + "h", "d": str(num) + "D", "w": str(num) + "W", "mo": str(num) + "ME"}
     rule = rule_map.get(unit, "1D")
     return df.resample(rule).agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}).dropna()
+
 def apply_chart_style(df: pd.DataFrame, style: str) -> pd.DataFrame:
     if style == "heikin_ashi" and len(df) > 0:
         ha = df.copy()
