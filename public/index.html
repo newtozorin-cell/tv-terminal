@@ -615,5 +615,124 @@
       loadSymbol(currentSym);
     };
   </script>
+    <div id="search-dropdown"></div>
+  <div id="tv-context-menu">
+    <div class="ctx-item" onclick="ctxResetView()"><span>Reset chart view</span><span class="ctx-shortcut">Alt + R</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" id="ctx-copy-price" onclick="ctxCopyPrice()"><span>Copy price</span></div>
+    <div class="ctx-item" id="ctx-add-level" onclick="ctxAddLevel()"><span>Add horizontal level</span><span class="ctx-shortcut">Alt + H</span></div>
+    <div class="ctx-item" onclick="ctxToggleMagnet()"><span>Toggle crosshair magnet</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" onclick="ctxRemoveIndicators()"><span>Remove all indicators</span></div>
+    <div class="ctx-item" onclick="clearDrawings(); hideCtxMenu();"><span>Remove all drawings</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" onclick="toggleIndMenu(); hideCtxMenu();"><span>Indicator settings...</span></div>
+  </div>
+
+  <script>
+    let lastRightClickPrice = null;
+    let magnetOn = false;
+
+    function hideCtxMenu() {
+      document.getElementById('tv-context-menu').style.display = 'none';
+    }
+
+    function ctxResetView() {
+      if (chart) chart.timeScale().fitContent();
+      hideCtxMenu();
+    }
+
+    function ctxCopyPrice() {
+      if (lastRightClickPrice !== null && navigator.clipboard) {
+        navigator.clipboard.writeText(String(lastRightClickPrice));
+        document.getElementById('status-text').textContent = 'Copied ' + lastRightClickPrice;
+      }
+      hideCtxMenu();
+    }
+
+    function ctxAddLevel() {
+      if (lastRightClickPrice !== null && mainSeriesRef) {
+        const pl = mainSeriesRef.createPriceLine({
+          price: Number(lastRightClickPrice),
+          color: '#2962ff',
+          lineWidth: 2,
+          lineStyle: window.LightweightCharts.LineStyle.Solid,
+          axisLabelVisible: true,
+          title: 'Level'
+        });
+        priceLines.push(pl);
+      }
+      hideCtxMenu();
+    }
+
+    function ctxToggleMagnet() {
+      magnetOn = !magnetOn;
+      if (chart) {
+        chart.applyOptions({
+          crosshair: { mode: magnetOn ? window.LightweightCharts.CrosshairMode.Magnet : window.LightweightCharts.CrosshairMode.Normal }
+        });
+      }
+      hideCtxMenu();
+    }
+
+    function ctxRemoveIndicators() {
+      ['ind-ema20', 'ind-ema50', 'ind-ema200', 'ind-bb', 'ind-vol', 'ind-rsi'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.checked = false;
+      });
+      renderChartSeries();
+      hideCtxMenu();
+    }
+
+    document.addEventListener('click', function (e) {
+      hideCtxMenu();
+      if (!e.target.closest('#symbol-search-box') && !e.target.closest('#search-dropdown')) {
+        document.getElementById('search-dropdown').style.display = 'none';
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.altKey && e.key.toLowerCase() === 'r') { e.preventDefault(); ctxResetView(); }
+    });
+
+    const chartAreaEl = document.getElementById('main-chart');
+    chartAreaEl.addEventListener('contextmenu', function (e) {
+      e.preventDefault();
+      const rect = chartAreaEl.getBoundingClientRect();
+      const y = e.clientY - rect.top;
+      if (mainSeriesRef) {
+        const p = mainSeriesRef.coordinateToPrice(y);
+        lastRightClickPrice = p !== null ? Number(p.toFixed(4)) : null;
+      }
+      document.getElementById('ctx-copy-price').innerHTML = '<span>Copy price ' + (lastRightClickPrice || '') + '</span>';
+      document.getElementById('ctx-add-level').innerHTML = '<span>Add level at ' + (lastRightClickPrice || '') + '</span><span class="ctx-shortcut">Alt + H</span>';
+      const menu = document.getElementById('tv-context-menu');
+      menu.style.left = Math.min(e.clientX, window.innerWidth - 250) + 'px';
+      menu.style.top = Math.min(e.clientY, window.innerHeight - 260) + 'px';
+      menu.style.display = 'block';
+    });
+
+    const searchInp = document.getElementById('symbol-search-box');
+    const searchDrop = document.getElementById('search-dropdown');
+    searchInp.addEventListener('input', async function () {
+      const q = searchInp.value.trim();
+      if (!q || q.indexOf('/') !== -1) { searchDrop.style.display = 'none'; return; }
+      const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+      const list = await res.json();
+      if (!Array.isArray(list) || !list.length) { searchDrop.style.display = 'none'; return; }
+      searchDrop.innerHTML = '';
+      list.forEach(function (item) {
+        const r = document.createElement('div');
+        r.className = 'sd-row';
+        r.innerHTML = '<strong>' + item.sym + '</strong><span style="color:#787b86;">' + item.desc + '</span>';
+        r.onclick = function () {
+          searchDrop.style.display = 'none';
+          loadSymbol(item.sym);
+        };
+        searchDrop.appendChild(r);
+      });
+      searchDrop.style.display = 'block';
+    });
+  </script>
 </body>
 </html>
