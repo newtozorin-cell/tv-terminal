@@ -136,15 +136,16 @@
     <button class="tv-btn" onclick="toggleWatchlist()">Watchlist ☰</button>
   </div>
 
-  <div id="ind-menu">
-    <strong style="display:block; margin-bottom:6px; color:#787b86;">OVERLAYS & SUB-PANES</strong>
-    <label><input type="checkbox" id="ind-ema20" checked onchange="renderChartSeries()" /> EMA 20 (Blue)</label>
-    <label><input type="checkbox" id="ind-ema50" checked onchange="renderChartSeries()" /> EMA 50 (Orange)</label>
-    <label><input type="checkbox" id="ind-ema200" onchange="renderChartSeries()" /> EMA 200 (Purple)</label>
-    <label><input type="checkbox" id="ind-bb" onchange="renderChartSeries()" /> Bollinger Bands (20, 2)</label>
-    <label><input type="checkbox" id="ind-vol" checked onchange="renderChartSeries()" /> Volume Histogram</label>
-    <label><input type="checkbox" id="ind-rsi" onchange="renderChartSeries()" /> RSI (14) Bottom Pane</label>
+    <div id="ind-menu" style="width:340px; max-height:460px; overflow-y:auto; padding:12px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <strong style="font-size:13px; color:#131722;">Indicators & Strategies</strong>
+      <span style="cursor:pointer; color:#787b86; font-weight:bold;" onclick="toggleIndMenu()">✕</span>
+    </div>
+    <input id="ind-search" class="tv-input" type="text" placeholder="Search 30+ indicators (e.g. RSI, MACD, Supertrend, VWAP)..." style="width:100%; margin-bottom:8px; padding:6px 8px;" oninput="filterIndicators(this.value)" />
+    <div id="active-ind-chips" style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:8px;"></div>
+    <div id="ind-catalog-list"></div>
   </div>
+
 
   <div id="workspace">
     <div id="left-toolbar">
@@ -734,5 +735,492 @@
       searchDrop.style.display = 'block';
     });
   </script>
+    <script>
+    const INDICATOR_CATALOG = [
+      { id: 'ema', name: 'EMA — Exponential Moving Average', cat: 'Trend', params:, color: '#2962ff' },
+      { id: 'sma', name: 'SMA — Simple Moving Average', cat: 'Trend', params:, color: '#ff9800' },
+      { id: 'wma', name: 'WMA — Weighted Moving Average', cat: 'Trend', params:, color: '#00bcd4' },
+      { id: 'hma', name: 'HMA — Hull Moving Average', cat: 'Trend', params:, color: '#9c27b0' },
+      { id: 'vwma', name: 'VWMA — Volume Weighted MA', cat: 'Trend', params:, color: '#e91e63' },
+      { id: 'vwap', name: 'VWAP — Rolling Volume Weighted Price', cat: 'Trend', params:, color: '#ff5722' },
+      { id: 'bb', name: 'Bollinger Bands (Length, Mult)', cat: 'Volatility', params:, color: '#2196f3' },
+      { id: 'kc', name: 'Keltner Channels (Length, Mult)', cat: 'Volatility', params: [20, 1.5], color: '#009688' },
+      { id: 'dc', name: 'Donchian Channels (Length)', cat: 'Volatility', params:, color: '#3f51b5' },
+      { id: 'supertrend', name: 'Supertrend (ATR Period, Mult)', cat: 'Trend', params:, color: '#089981' },
+      { id: 'ichimoku', name: 'Ichimoku (Tenkan, Kijun)', cat: 'Trend', params:, color: '#673ab7' },
+      { id: 'vol', name: 'Volume Histogram', cat: 'Volume', params: [], color: '#089981' },
+      { id: 'rsi', name: 'RSI — Relative Strength Index', cat: 'Oscillator', params:, color: '#7e57c2' },
+      { id: 'macd', name: 'MACD (Fast, Slow, Signal)', cat: 'Oscillator', params:, color: '#2962ff' },
+      { id: 'stoch', name: 'Stochastic Oscillator (%K, %D)', cat: 'Oscillator', params:, color: '#2962ff' },
+      { id: 'atr', name: 'ATR — Average True Range', cat: 'Volatility', params:, color: '#d84315' },
+      { id: 'cci', name: 'CCI — Commodity Channel Index', cat: 'Oscillator', params:, color: '#00897b' },
+      { id: 'willr', name: 'Williams %R', cat: 'Oscillator', params:, color: '#6a1b9a' },
+      { id: 'mfi', name: 'MFI — Money Flow Index', cat: 'Volume', params:, color: '#2e7d32' },
+      { id: 'roc', name: 'ROC — Rate of Change %', cat: 'Oscillator', params:, color: '#1565c0' },
+      { id: 'obv', name: 'OBV — On-Balance Volume', cat: 'Volume', params: [], color: '#ef6c00' }
+    ];
+
+    let activeIndicators = JSON.parse(localStorage.getItem('tv_active_inds') || 'null') || [
+      { uid: 'ema_20', id: 'ema', name: 'EMA', params:, color: '#2962ff' },
+      { uid: 'ema_50', id: 'ema', name: 'EMA', params:, color: '#ff9800' },
+      { uid: 'vol_0', id: 'vol', name: 'Volume', params: [], color: '#089981' }
+    ];
+
+    function saveIndicators() {
+      localStorage.setItem('tv_active_inds', JSON.stringify(activeIndicators));
+    }
+
+    function filterIndicators(query) {
+      const q = (query || '').trim().toLowerCase();
+      const box = document.getElementById('ind-catalog-list');
+      if (!box) return;
+      box.innerHTML = '';
+      INDICATOR_CATALOG.filter(function (item) {
+        return !q || item.name.toLowerCase().indexOf(q) !== -1 || item.cat.toLowerCase().indexOf(q) !== -1;
+      }).forEach(function (item) {
+        const row = document.createElement('div');
+        row.style.cssText = 'padding:7px 8px; border-bottom:1px solid #f0f3fa; cursor:pointer; display:flex; justify-content:space-between; align-items:center; font-size:12px;';
+        row.onmouseover = function () { row.style.background = '#f0f3fa'; };
+        row.onmouseout = function () { row.style.background = 'transparent'; };
+        row.innerHTML = '<span><strong>' + item.name.split('—')[0].trim() + '</strong> <span style="color:#787b86; font-size:11px;">' + (item.name.split('—')[1] || '') + '</span></span><span style="font-size:10px; background:#e3effd; color:#2962ff; padding:2px 6px; border-radius:3px;">+ Add</span>';
+        row.onclick = function () { addIndicatorInstance(item); };
+        box.appendChild(row);
+      });
+      renderActiveChips();
+    }
+
+    function renderActiveChips() {
+      const chips = document.getElementById('active-ind-chips');
+      if (!chips) return;
+      chips.innerHTML = '';
+      activeIndicators.forEach(function (ind, idx) {
+        const chip = document.createElement('div');
+        chip.style.cssText = 'background:#f0f3fa; border:1px solid #d1d4dc; border-radius:4px; padding:3px 6px; font-size:11px; display:flex; align-items:center; gap:5px;';
+        const label = ind.name + (ind.params.length ? '(' + ind.params.join(',') + ')' : '');
+        chip.innerHTML = '<span style="color:' + ind.color + '; font-weight:700;">●</span><span>' + label + '</span>';
+        if (ind.params.length) {
+          const editBtn = document.createElement('span');
+          editBtn.textContent = '⚙';
+          editBtn.style.cursor = 'pointer';
+          editBtn.onclick = function () {
+            const val = prompt('Parameters (comma separated):', ind.params.join(', '));
+            if (val !== null) {
+              const parsed = val.split(',').map(function (v) { return Number(v.trim()); }).filter(function (n) { return !isNaN(n) && n > 0; });
+              if (parsed.length) { ind.params = parsed; saveIndicators(); renderActiveChips(); renderChartSeries(); }
+            }
+          };
+          chip.appendChild(editBtn);
+        }
+        const delBtn = document.createElement('span');
+        delBtn.textContent = '✕';
+        delBtn.style.cssText = 'cursor:pointer; color:#f23645; font-weight:bold;';
+        delBtn.onclick = function () { activeIndicators.splice(idx, 1); saveIndicators(); renderActiveChips(); renderChartSeries(); };
+        chip.appendChild(delBtn);
+        chips.appendChild(chip);
+      });
+    }
+
+    function addIndicatorInstance(item) {
+      const palette = ['#2962ff', '#ff9800', '#9c27b0', '#009688', '#e91e63', '#3f51b5', '#00bcd4'];
+      const color = (item.id === 'ema' || item.id === 'sma') ? palette[activeIndicators.length % palette.length] : item.color;
+      activeIndicators.push({ uid: item.id + '_' + Date.now(), id: item.id, name: item.name.split('—')[0].trim(), params: item.params.slice(), color: color });
+      saveIndicators();
+      renderActiveChips();
+      renderChartSeries();
+    }
+    function calcSMA(data, len) {
+      const out = [];
+      for (let i = len - 1; i < data.length; i++) {
+        let sum = 0;
+        for (let j = 0; j < len; j++) sum += data[i - j].close;
+        out.push({ time: data[i].time, value: Number((sum / len).toFixed(4)) });
+      }
+      return out;
+    }
+
+    function calcWMA(data, len) {
+      const out = [];
+      const denom = (len * (len + 1)) / 2;
+      for (let i = len - 1; i < data.length; i++) {
+        let sum = 0;
+        for (let j = 0; j < len; j++) sum += data[i - j].close * (len - j);
+        out.push({ time: data[i].time, value: Number((sum / denom).toFixed(4)) });
+      }
+      return out;
+    }
+
+    function calcHMA(data, len) {
+      const half = Math.max(1, Math.floor(len / 2));
+      const sqrtL = Math.max(1, Math.floor(Math.sqrt(len)));
+      const wmaHalf = calcWMA(data, half);
+      const wmaFull = calcWMA(data, len);
+      const mapFull = {};
+      wmaFull.forEach(function (x) { mapFull[x.time] = x.value; });
+      const diffSeries = [];
+      wmaHalf.forEach(function (x) {
+        if (mapFull[x.time] !== undefined) diffSeries.push({ time: x.time, close: 2 * x.value - mapFull[x.time] });
+      });
+      return calcWMA(diffSeries, sqrtL);
+    }
+
+    function calcVWMA(data, len) {
+      const out = [];
+      for (let i = len - 1; i < data.length; i++) {
+        let pv = 0, v = 0;
+        for (let j = 0; j < len; j++) {
+          const vol = data[i - j].volume || 1;
+          pv += data[i - j].close * vol;
+          v += vol;
+        }
+        out.push({ time: data[i].time, value: Number((pv / (v || 1)).toFixed(4)) });
+      }
+      return out;
+    }
+
+    function calcATR(data, len) {
+      const tr = [];
+      for (let i = 0; i < data.length; i++) {
+        if (i === 0) tr.push(data[i].high - data[i].low);
+        else {
+          const prevC = data[i - 1].close;
+          tr.push(Math.max(data[i].high - data[i].low, Math.abs(data[i].high - prevC), Math.abs(data[i].low - prevC)));
+        }
+      }
+      const out = [];
+      let atr = tr.slice(0, len).reduce(function (a, b) { return a + b; }, 0) / len;
+      for (let i = len; i < data.length; i++) {
+        atr = (atr * (len - 1) + tr[i]) / len;
+        out.push({ time: data[i].time, value: Number(atr.toFixed(4)) });
+      }
+      return out;
+    }
+
+    function calcSupertrend(data, period, mult) {
+      const atrList = calcATR(data, period);
+      const atrMap = {};
+      atrList.forEach(function (a) { atrMap[a.time] = a.value; });
+      const out = [];
+      let upperBand = 0, lowerBand = 0, trend = 1;
+      for (let i = 1; i < data.length; i++) {
+        const atr = atrMap[data[i].time];
+        if (!atr) continue;
+        const hl2 = (data[i].high + data[i].low) / 2;
+        const basicUpper = hl2 + mult * atr;
+        const basicLower = hl2 - mult * atr;
+        upperBand = (basicUpper < upperBand || data[i - 1].close > upperBand) ? basicUpper : upperBand;
+        lowerBand = (basicLower > lowerBand || data[i - 1].close < lowerBand) ? basicLower : lowerBand;
+        if (data[i].close > upperBand) trend = 1;
+        else if (data[i].close < lowerBand) trend = -1;
+        out.push({ time: data[i].time, value: Number((trend === 1 ? lowerBand : upperBand).toFixed(4)), color: trend === 1 ? '#089981' : '#f23645' });
+      }
+      return out;
+    }
+
+    function calcMACD(data, fast, slow, sig) {
+      const emaF = calcEMA(data, fast);
+      const emaS = calcEMA(data, slow);
+      const macdLine = [];
+      for (let i = 0; i < data.length; i++) {
+        macdLine.push({ time: data[i].time, close: emaF[i].value - emaS[i].value, value: Number((emaF[i].value - emaS[i].value).toFixed(4)) });
+      }
+      const sigLine = calcEMA(macdLine, sig);
+      const hist = macdLine.map(function (m, i) {
+        const diff = m.value - sigLine[i].value;
+        return { time: m.time, value: Number(diff.toFixed(4)), color: diff >= 0 ? 'rgba(8,153,129,0.6)' : 'rgba(242,54,69,0.6)' };
+      });
+      return { macd: macdLine, signal: sigLine, hist: hist };
+    }
+
+    function calcStoch(data, kLen, dLen) {
+      const kArr = [];
+      for (let i = kLen - 1; i < data.length; i++) {
+        let low = Infinity, high = -Infinity;
+        for (let j = 0; j < kLen; j++) {
+          if (data[i - j].low < low) low = data[i - j].low;
+          if (data[i - j].high > high) high = data[i - j].high;
+        }
+        const k = high === low ? 50 : ((data[i].close - low) / (high - low)) * 100;
+        kArr.push({ time: data[i].time, close: k, value: Number(k.toFixed(2)) });
+      }
+      return { k: kArr, d: calcSMA(kArr, dLen) };
+    }
+
+    function calcCCI(data, len) {
+      const out = [];
+      for (let i = len - 1; i < data.length; i++) {
+        const tps = [];
+        for (let j = 0; j < len; j++) {
+          const b = data[i - j];
+          tps.push((b.high + b.low + b.close) / 3);
+        }
+        const mean = tps.reduce(function (a, b) { return a + b; }, 0) / len;
+        const md = tps.reduce(function (a, b) { return a + Math.abs(b - mean); }, 0) / len;
+        const cci = md === 0 ? 0 : (tps[0] - mean) / (0.015 * md);
+        out.push({ time: data[i].time, value: Number(cci.toFixed(2)) });
+      }
+      return out;
+    }
+
+    function calcWillR(data, len) {
+      const out = [];
+      for (let i = len - 1; i < data.length; i++) {
+        let low = Infinity, high = -Infinity;
+        for (let j = 0; j < len; j++) {
+          if (data[i - j].low < low) low = data[i - j].low;
+          if (data[i - j].high > high) high = data[i - j].high;
+        }
+        const wr = high === low ? -50 : ((high - data[i].close) / (high - low)) * -100;
+        out.push({ time: data[i].time, value: Number(wr.toFixed(2)) });
+      }
+      return out;
+    }
+
+    function calcMFI(data, len) {
+      const out = [];
+      for (let i = len; i < data.length; i++) {
+        let pos = 0, neg = 0;
+        for (let j = 0; j < len; j++) {
+          const cur = data[i - j], prev = data[i - j - 1];
+          const tpCur = (cur.high + cur.low + cur.close) / 3;
+          const tpPrev = (prev.high + prev.low + prev.close) / 3;
+          const mf = tpCur * (cur.volume || 1);
+          if (tpCur >= tpPrev) pos += mf; else neg += mf;
+        }
+        const mfi = neg === 0 ? 100 : 100 - 100 / (1 + pos / neg);
+        out.push({ time: data[i].time, value: Number(mfi.toFixed(2)) });
+      }
+      return out;
+    }
+
+    function calcROC(data, len) {
+      const out = [];
+      for (let i = len; i < data.length; i++) {
+        const prev = data[i - len].close || 1;
+        out.push({ time: data[i].time, value: Number((((data[i].close - prev) / prev) * 100).toFixed(2)) });
+      }
+      return out;
+    }
+
+    function calcOBV(data) {
+      let obv = 0;
+      return data.map(function (c, i) {
+        if (i > 0) {
+          if (c.close > data[i - 1].close) obv += (c.volume || 0);
+          else if (c.close < data[i - 1].close) obv -= (c.volume || 0);
+        }
+        return { time: c.time, value: obv };
+      });
+    }
+
+    function calcDCMid(data, len) {
+      const out = [];
+      for (let i = len - 1; i < data.length; i++) {
+        let hi = -Infinity, lo = Infinity;
+        for (let j = 0; j < len; j++) {
+          if (data[i - j].high > hi) hi = data[i - j].high;
+          if (data[i - j].low < lo) lo = data[i - j].low;
+        }
+        out.push({ time: data[i].time, value: Number(((hi + lo) / 2).toFixed(4)) });
+      }
+      return out;
+    }
+    renderChartSeries = function () {
+      if (!chart || !rawCandles.length) return;
+      clearSeries();
+
+      const LWC = window.LightweightCharts;
+      let mainSeries = null;
+
+      if (currentType === 'candles' || currentType === 'heikin_ashi' || currentType === 'renko') {
+        mainSeries = chart.addSeries(LWC.CandlestickSeries, {
+          upColor: '#089981', downColor: '#f23645',
+          borderUpColor: '#089981', borderDownColor: '#f23645',
+          wickUpColor: '#089981', wickDownColor: '#f23645'
+        });
+        mainSeries.setData(rawCandles);
+      } else if (currentType === 'hollow') {
+        mainSeries = chart.addSeries(LWC.CandlestickSeries, {
+          upColor: 'transparent', downColor: '#f23645',
+          borderUpColor: '#089981', borderDownColor: '#f23645',
+          wickUpColor: '#089981', wickDownColor: '#f23645'
+        });
+        mainSeries.setData(rawCandles);
+      } else if (currentType === 'bars') {
+        mainSeries = chart.addSeries(LWC.BarSeries, { upColor: '#089981', downColor: '#f23645' });
+        mainSeries.setData(rawCandles);
+      } else if (currentType === 'line') {
+        mainSeries = chart.addSeries(LWC.LineSeries, { color: '#2962ff', lineWidth: 2 });
+        mainSeries.setData(rawCandles.map(function (c) { return { time: c.time, value: c.close }; }));
+      } else if (currentType === 'area') {
+        mainSeries = chart.addSeries(LWC.AreaSeries, { lineColor: '#2962ff', topColor: 'rgba(41, 98, 255, 0.28)', bottomColor: 'rgba(41, 98, 255, 0.02)' });
+        mainSeries.setData(rawCandles.map(function (c) { return { time: c.time, value: c.close }; }));
+      } else if (currentType === 'baseline') {
+        const mid = rawCandles[Math.floor(rawCandles.length / 2)].close;
+        mainSeries = chart.addSeries(LWC.BaselineSeries, {
+          baseValue: { type: 'price', price: mid },
+          topLineColor: '#089981', topFillColor1: 'rgba(8, 153, 129, 0.28)', topFillColor2: 'rgba(8, 153, 129, 0.02)',
+          bottomLineColor: '#f23645', bottomFillColor1: 'rgba(242, 54, 69, 0.02)', bottomFillColor2: 'rgba(242, 54, 69, 0.28)'
+        });
+        mainSeries.setData(rawCandles.map(function (c) { return { time: c.time, value: c.close }; }));
+      }
+
+      activeSeries.push(mainSeries);
+      mainSeriesRef = mainSeries;
+
+      let nextPane = 1;
+      activeIndicators.forEach(function (ind) {
+        const p = ind.params;
+        const len = p[0] || 14;
+        if (rawCandles.length <= len + 2 && ind.id !== 'vol' && ind.id !== 'obv') return;
+
+        if (ind.id === 'ema') {
+          const s = chart.addSeries(LWC.LineSeries, { color: ind.color, lineWidth: 1, title: 'EMA ' + len });
+          s.setData(calcEMA(rawCandles, len));
+          activeSeries.push(s);
+        } else if (ind.id === 'sma') {
+          const s = chart.addSeries(LWC.LineSeries, { color: ind.color, lineWidth: 1, title: 'SMA ' + len });
+          s.setData(calcSMA(rawCandles, len));
+          activeSeries.push(s);
+        } else if (ind.id === 'wma') {
+          const s = chart.addSeries(LWC.LineSeries, { color: ind.color, lineWidth: 1, title: 'WMA ' + len });
+          s.setData(calcWMA(rawCandles, len));
+          activeSeries.push(s);
+        } else if (ind.id === 'hma') {
+          const s = chart.addSeries(LWC.LineSeries, { color: ind.color, lineWidth: 2, title: 'HMA ' + len });
+          s.setData(calcHMA(rawCandles, len));
+          activeSeries.push(s);
+        } else if (ind.id === 'vwma' || ind.id === 'vwap') {
+          const s = chart.addSeries(LWC.LineSeries, { color: ind.color, lineWidth: 2, title: ind.name + ' ' + len });
+          s.setData(calcVWMA(rawCandles, len));
+          activeSeries.push(s);
+        } else if (ind.id === 'bb') {
+          const bb = calcBB(rawCandles, len, p[1] || 2);
+          const u = chart.addSeries(LWC.LineSeries, { color: 'rgba(33,150,243,0.6)', lineWidth: 1 });
+          const l = chart.addSeries(LWC.LineSeries, { color: 'rgba(33,150,243,0.6)', lineWidth: 1 });
+          u.setData(bb.upper);
+          l.setData(bb.lower);
+          activeSeries.push(u, l);
+        } else if (ind.id === 'kc') {
+          const mid = calcEMA(rawCandles, len);
+          const atr = calcATR(rawCandles, len);
+          const atrM = {};
+          atr.forEach(function (a) { atrM[a.time] = a.value; });
+          const u = [], l = [];
+          mid.forEach(function (m) {
+            if (atrM[m.time]) {
+              u.push({ time: m.time, value: Number((m.value + (p[1] || 1.5) * atrM[m.time]).toFixed(4)) });
+              l.push({ time: m.time, value: Number((m.value - (p[1] || 1.5) * atrM[m.time]).toFixed(4)) });
+            }
+          });
+          const su = chart.addSeries(LWC.LineSeries, { color: '#009688', lineWidth: 1 });
+          const sl = chart.addSeries(LWC.LineSeries, { color: '#009688', lineWidth: 1 });
+          su.setData(u);
+          sl.setData(l);
+          activeSeries.push(su, sl);
+        } else if (ind.id === 'dc') {
+          const u = [], l = [];
+          for (let i = len - 1; i < rawCandles.length; i++) {
+            let hi = -Infinity, lo = Infinity;
+            for (let j = 0; j < len; j++) {
+              if (rawCandles[i - j].high > hi) hi = rawCandles[i - j].high;
+              if (rawCandles[i - j].low < lo) lo = rawCandles[i - j].low;
+            }
+            u.push({ time: rawCandles[i].time, value: hi });
+            l.push({ time: rawCandles[i].time, value: lo });
+          }
+          const su = chart.addSeries(LWC.LineSeries, { color: '#3f51b5', lineWidth: 1 });
+          const sl = chart.addSeries(LWC.LineSeries, { color: '#3f51b5', lineWidth: 1 });
+          su.setData(u);
+          sl.setData(l);
+          activeSeries.push(su, sl);
+        } else if (ind.id === 'supertrend') {
+          const st = chart.addSeries(LWC.LineSeries, { lineWidth: 2, title: 'Supertrend' });
+          st.setData(calcSupertrend(rawCandles, len, p[1] || 3));
+          activeSeries.push(st);
+        } else if (ind.id === 'ichimoku') {
+          const tenkan = calcDCMid(rawCandles, p[0] || 9);
+          const kijun = calcDCMid(rawCandles, p[1] || 26);
+          const st1 = chart.addSeries(LWC.LineSeries, { color: '#2962ff', lineWidth: 1, title: 'Tenkan' });
+          const st2 = chart.addSeries(LWC.LineSeries, { color: '#f23645', lineWidth: 1, title: 'Kijun' });
+          st1.setData(tenkan);
+          st2.setData(kijun);
+          activeSeries.push(st1, st2);
+        } else if (ind.id === 'vol') {
+          const vol = chart.addSeries(LWC.HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol' });
+          chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+          vol.setData(rawCandles.map(function (c) {
+            return { time: c.time, value: c.volume || 0, color: c.close >= c.open ? 'rgba(8, 153, 129, 0.35)' : 'rgba(242, 54, 69, 0.35)' };
+          }));
+          activeSeries.push(vol);
+        } else if (ind.id === 'rsi') {
+          const paneIdx = nextPane++;
+          const s = chart.addSeries(LWC.LineSeries, { color: '#7e57c2', lineWidth: 2, title: 'RSI ' + len }, paneIdx);
+          s.setData(calcRSI(rawCandles, len));
+          activeSeries.push(s);
+        } else if (ind.id === 'macd') {
+          const paneIdx = nextPane++;
+          const m = calcMACD(rawCandles, p[0] || 12, p[1] || 26, p[2] || 9);
+          const h = chart.addSeries(LWC.HistogramSeries, {}, paneIdx);
+          const ml = chart.addSeries(LWC.LineSeries, { color: '#2962ff', lineWidth: 1, title: 'MACD' }, paneIdx);
+          const sl = chart.addSeries(LWC.LineSeries, { color: '#ff9800', lineWidth: 1, title: 'Signal' }, paneIdx);
+          h.setData(m.hist);
+          ml.setData(m.macd);
+          sl.setData(m.signal);
+          activeSeries.push(h, ml, sl);
+        } else if (ind.id === 'stoch') {
+          const paneIdx = nextPane++;
+          const st = calcStoch(rawCandles, p[0] || 14, p[1] || 3);
+          const sk = chart.addSeries(LWC.LineSeries, { color: '#2962ff', lineWidth: 1, title: '%K' }, paneIdx);
+          const sd = chart.addSeries(LWC.LineSeries, { color: '#ff9800', lineWidth: 1, title: '%D' }, paneIdx);
+          sk.setData(st.k);
+          sd.setData(st.d);
+          activeSeries.push(sk, sd);
+        } else if (ind.id === 'atr') {
+          const paneIdx = nextPane++;
+          const s = chart.addSeries(LWC.LineSeries, { color: ind.color, lineWidth: 2, title: 'ATR ' + len }, paneIdx);
+          s.setData(calcATR(rawCandles, len));
+          activeSeries.push(s);
+        } else if (ind.id === 'cci') {
+          const paneIdx = nextPane++;
+          const s = chart.addSeries(LWC.LineSeries, { color: ind.color, lineWidth: 2, title: 'CCI ' + len }, paneIdx);
+          s.setData(calcCCI(rawCandles, len));
+          activeSeries.push(s);
+        } else if (ind.id === 'willr') {
+          const paneIdx = nextPane++;
+          const s = chart.addSeries(LWC.LineSeries, { color: ind.color, lineWidth: 2, title: 'Williams %R' }, paneIdx);
+          s.setData(calcWillR(rawCandles, len));
+          activeSeries.push(s);
+        } else if (ind.id === 'mfi') {
+          const paneIdx = nextPane++;
+          const s = chart.addSeries(LWC.LineSeries, { color: ind.color, lineWidth: 2, title: 'MFI ' + len }, paneIdx);
+          s.setData(calcMFI(rawCandles, len));
+          activeSeries.push(s);
+        } else if (ind.id === 'roc') {
+          const paneIdx = nextPane++;
+          const s = chart.addSeries(LWC.LineSeries, { color: ind.color, lineWidth: 2, title: 'ROC ' + len }, paneIdx);
+          s.setData(calcROC(rawCandles, len));
+          activeSeries.push(s);
+        } else if (ind.id === 'obv') {
+          const paneIdx = nextPane++;
+          const s = chart.addSeries(LWC.LineSeries, { color: ind.color, lineWidth: 2, title: 'OBV' }, paneIdx);
+          s.setData(calcOBV(rawCandles));
+          activeSeries.push(s);
+        }
+      });
+
+      updateLegend(rawCandles[rawCandles.length - 1]);
+    };
+
+    ctxRemoveIndicators = function () {
+      activeIndicators = [];
+      saveIndicators();
+      renderActiveChips();
+      renderChartSeries();
+      hideCtxMenu();
+    };
+
+    filterIndicators('');
+  </script>
+
 </body>
 </html>
